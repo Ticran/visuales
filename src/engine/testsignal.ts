@@ -6,6 +6,9 @@ export class TestSignal {
   private readonly ctx: AudioContext;
   private readonly out: GainNode;
   private readonly noise: AudioBuffer;
+  private readonly bed: GainNode;
+  private bedSource: AudioBufferSourceNode | null = null;
+  private dense = false;
   private timer: number | null = null;
   private nextTime = 0;
   private step = 0;
@@ -15,7 +18,10 @@ export class TestSignal {
     this.ctx = ctx;
     this.out = ctx.createGain();
     this.out.connect(destination);
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+    this.bed = ctx.createGain();
+    this.bed.gain.value = 0;
+    this.bed.connect(this.out);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
@@ -24,19 +30,34 @@ export class TestSignal {
     return this.timer !== null;
   }
 
+  /** Modo denso: una cama de ruido continuo encima del ritmo, como una mezcla cargada. */
+  setDense(on: boolean): void {
+    this.dense = on;
+    this.bed.gain.setTargetAtTime(on && this.running ? 0.35 : 0, this.ctx.currentTime, 0.3);
+  }
+
   start(): void {
     if (this.timer !== null) return;
+    if (!this.bedSource) {
+      this.bedSource = this.ctx.createBufferSource();
+      this.bedSource.buffer = this.noise;
+      this.bedSource.loop = true;
+      this.bedSource.connect(this.bed);
+      this.bedSource.start();
+    }
     this.nextTime = this.ctx.currentTime + 0.05;
     this.step = 0;
     // Programación con anticipación: robusta aunque el hilo principal se trabe.
     this.timer = window.setInterval(() => this.schedule(), 50);
     this.schedule();
+    this.setDense(this.dense);
   }
 
   stop(): void {
     if (this.timer === null) return;
     clearInterval(this.timer);
     this.timer = null;
+    this.bed.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
   }
 
   private schedule(): void {
@@ -71,7 +92,7 @@ export class TestSignal {
     gain.gain.setValueAtTime(0.4, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
     src.connect(hp).connect(gain).connect(this.out);
-    src.start(at);
+    src.start(at, Math.random() * 0.8);
     src.stop(at + 0.07);
   }
 }

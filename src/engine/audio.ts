@@ -1,4 +1,4 @@
-import { AutoGain, BeatDetector, bandEnergy, decayPulse } from './features';
+import { AutoGain, BeatDetector, SlowFollower, bandEnergy, decayPulse, spectralCentroid, spectralFlatness } from './features';
 import { TestSignal } from './testsignal';
 import type { Features } from './types';
 
@@ -26,6 +26,12 @@ export class AudioInput {
 
   private readonly gains = { level: new AutoGain(), bass: new AutoGain(), mid: new AutoGain(), high: new AutoGain() };
   private readonly beats = new BeatDetector();
+  // Carácter: seguidores lentos. La intensidad usa un auto-gain de 30 s (no el rápido de las bandas)
+  // para que un tramo tranquilo después de uno fuerte se lea como tranquilo.
+  private readonly noiseF = new SlowFollower(0.4);
+  private readonly brightF = new SlowFollower(0.4);
+  private readonly intensityGain = new AutoGain({ release: 30, floor: 0.01 });
+  private readonly intensityF = new SlowFollower(4);
   private readonly features: Features;
 
   constructor() {
@@ -41,6 +47,9 @@ export class AudioInput {
       high: 0,
       beat: false,
       beatPulse: 0,
+      noisiness: 0,
+      brightness: 0,
+      intensity: 0,
       spectrum: new Uint8Array(this.analyser.frequencyBinCount),
       waveform: new Uint8Array(this.analyser.fftSize),
     };
@@ -65,6 +74,10 @@ export class AudioInput {
   setTestSignal(on: boolean): void {
     if (on) this.test.start();
     else this.test.stop();
+  }
+
+  setTestDense(on: boolean): void {
+    this.test.setDense(on);
   }
 
   /** Analiza el audio actual. Devuelve siempre el mismo objeto (sin basura por frame). */
@@ -94,6 +107,13 @@ export class AudioInput {
     this.beats.threshold = 1 + 0.4 / sensitivity;
     f.beat = this.beats.update(rawBass, timeMs);
     f.beatPulse = f.beat ? 1 : decayPulse(f.beatPulse, dt, 6);
+
+    const flatness = spectralFlatness(f.spectrum, sr, FFT_SIZE, 150, 10000);
+    // La planitud de la música real rara vez pasa de ~0.5: se estira para usar todo el rango.
+    f.noisiness = this.noiseF.update(Math.min(1, flatness * 2), dt);
+    f.brightness = this.brightF.update(spectralCentroid(f.spectrum, sr, FFT_SIZE), dt);
+    const loud = this.intensityGain.process(rms, dt);
+    f.intensity = this.intensityF.update(Math.min(1, loud * 0.75 + f.noisiness * 0.25), dt);
     return f;
   }
 }

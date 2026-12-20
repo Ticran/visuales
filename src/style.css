@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 html,
 body {
   margin: 0;
@@ -12,43 +14,13 @@ body {
   width: 100vw;
   height: 100vh;
   display: block;
-  /* El canvas puede dibujarse a menor resolución; se estira sin suavizar en exceso. */
-  image-rendering: auto;
 }
 
-#hud {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  margin: 0;
-  padding: 10px 12px;
-  font: 12px/1.5 ui-monospace, 'DejaVu Sans Mono', monospace;
-  color: #ddd;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid #333;
-  white-space: pre;
-  pointer-events: none;
-}
-
-#start {
+/* La capa de UI no bloquea el canvas; solo el panel y el botón de inicio reciben clics. */
+#ui {
   position: fixed;
   inset: 0;
-  margin: auto;
-  width: max-content;
-  height: max-content;
-  padding: 18px 32px;
-  font: 600 18px/1 system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  color: #000;
-  background: #f2f2f2;
-  border: 0;
-  cursor: pointer;
-}
-
-#start:hover,
-#start:focus-visible {
-  background: #00e5ff;
-  outline: none;
+  pointer-events: none;
 }
 
 body.hide-cursor {

@@ -107,3 +107,82 @@ export class BeatDetector {
 export function decayPulse(value: number, dt: number, rate: number): number {
   return value * Math.exp(-dt * rate);
 }
+
+// --- Carácter del sonido -------------------------------------------------------------------
+
+/** Rango en dB que usa AnalyserNode por defecto para getByteFrequencyData. */
+const MIN_DB = -100;
+const MAX_DB = -30;
+/** Bins por debajo de este byte se consideran piso de ruido. */
+const FLOOR_BYTE = 8;
+
+function byteToDb(v: number): number {
+  return MIN_DB + (v / 255) * (MAX_DB - MIN_DB);
+}
+
+/**
+ * Planitud espectral (0..1): media geométrica / media aritmética de la potencia.
+ * Alta para ruido o mezclas densas, baja para tonos limpios. Silencio = 0.
+ */
+export function spectralFlatness(
+  spectrum: ArrayLike<number>,
+  sampleRate: number,
+  fftSize: number,
+  lowHz: number,
+  highHz: number,
+): number {
+  const hzPerBin = sampleRate / fftSize;
+  const from = Math.max(1, Math.floor(lowHz / hzPerBin));
+  const to = Math.min(spectrum.length - 1, Math.ceil(highHz / hzPerBin));
+  let logSum = 0;
+  let sum = 0;
+  let loud = 0;
+  for (let i = from; i <= to; i++) {
+    const v = spectrum[i];
+    if (v >= FLOOR_BYTE) loud++;
+    const db = byteToDb(v);
+    // potencia = 10^(dB/10); el logaritmo natural se obtiene sin exponenciar dos veces
+    logSum += (db / 10) * Math.LN10;
+    sum += Math.pow(10, db / 10);
+  }
+  const n = to - from + 1;
+  if (n <= 0 || loud < n * 0.02) return 0;
+  return Math.min(1, Math.exp(logSum / n) / (sum / n));
+}
+
+/**
+ * Centroide espectral normalizado en escala logarítmica (0 = 100 Hz o menos, 1 = 8 kHz o más).
+ * Mide qué tan brillante es el sonido. Silencio = 0.
+ */
+export function spectralCentroid(
+  spectrum: ArrayLike<number>,
+  sampleRate: number,
+  fftSize: number,
+  lowHz = 100,
+  highHz = 8000,
+): number {
+  const hzPerBin = sampleRate / fftSize;
+  let weighted = 0;
+  let total = 0;
+  for (let i = 1; i < spectrum.length; i++) {
+    const v = spectrum[i];
+    if (v < FLOOR_BYTE) continue;
+    const amp = Math.pow(10, byteToDb(v) / 20);
+    weighted += amp * i * hzPerBin;
+    total += amp;
+  }
+  if (total === 0) return 0;
+  const hz = weighted / total;
+  return Math.min(1, Math.max(0, Math.log(hz / lowHz) / Math.log(highHz / lowHz)));
+}
+
+/** Seguidor lento (filtro de primer orden) con constante de tiempo en segundos. */
+export class SlowFollower {
+  value = 0;
+  constructor(private readonly tau: number) {}
+
+  update(x: number, dt: number): number {
+    this.value += (x - this.value) * (1 - Math.exp(-dt / this.tau));
+    return this.value;
+  }
+}

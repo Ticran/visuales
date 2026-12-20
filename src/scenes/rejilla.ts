@@ -1,9 +1,11 @@
 import type { Scene } from '../engine/types';
 
 const ROWS = 14;
-const SEGMENTS = 64;
 
 /**
+ * Carácter: con intensidad baja quedan pocas filas casi quietas; con alta, todas y más deformación.
+ * Con aspereza alta la onda se dibuja con más segmentos y en zigzag.
+ *
  * Rejilla: líneas horizontales que se deforman con la forma de onda (más cerca del centro, más
  * deformación), verticales que parpadean con los agudos, y una fila de acento en cada golpe.
  */
@@ -14,7 +16,12 @@ export function rejilla(): Scene {
   return {
     name: 'Rejilla',
     draw({ ctx, w, h, unit, palette, t }, f) {
-      const lw = Math.max(1, unit / 600);
+      const lw = Math.max(1, (unit / 600) * (1.5 - f.brightness * 0.7));
+      const intensity = f.intensity;
+      const rough = f.noisiness;
+      const segments = 32 + Math.round(rough * 96);
+      // Filas activas alrededor del centro según la intensidad.
+      const activeHalf = (2 + intensity * (ROWS - 2)) / 2;
       ctx.fillStyle = palette.bg;
       ctx.fillRect(0, 0, w, h);
 
@@ -49,23 +56,27 @@ export function rejilla(): Scene {
       let peak = 0;
       for (let i = 0; i < wave.length; i++) peak = Math.max(peak, Math.abs(wave[i] - 128));
       const norm = 1 / Math.max(peak, 4);
-      const step = wave.length / SEGMENTS;
+      const step = wave.length / segments;
+      const zig = rough > 0.2 ? rowGap * 0.18 * (rough - 0.2) : 0;
       for (let r = 0; r < ROWS; r++) {
         const y0 = margin + r * rowGap;
         const center = 1 - Math.abs(r / (ROWS - 1) - 0.5) * 2; // 1 en el centro, 0 en los bordes
-        const amp = rowGap * (f.level * 0.9 + f.mid * 0.9 + f.beatPulse * 0.5) * (0.25 + center * 0.75);
-        const offset = Math.floor(r * 7 + t * 30) % SEGMENTS; // cada fila lee otra parte de la onda
-        const isAccent = r === accentRow && f.beatPulse > 0.05;
+        const active = Math.abs(r - (ROWS - 1) / 2) <= activeHalf;
+        const amp = active
+          ? rowGap * (f.level * 0.9 + f.mid * 0.9 + f.beatPulse * 0.5) * (0.25 + center * 0.75) * (0.3 + intensity * 0.9)
+          : 0;
+        const offset = Math.floor(r * 7 + t * (8 + intensity * 40)) % segments; // cada fila lee otra parte de la onda
+        const isAccent = active && r === accentRow && f.beatPulse > 0.05;
 
         ctx.strokeStyle = isAccent ? palette.accent : palette.fg;
-        ctx.globalAlpha = isAccent ? 0.4 + f.beatPulse * 0.6 : 0.35 + center * 0.5;
+        ctx.globalAlpha = isAccent ? 0.4 + f.beatPulse * 0.6 : active ? 0.35 + center * 0.5 : 0.08;
         ctx.lineWidth = isAccent ? lw * (2 + f.beatPulse * 3) : lw;
         ctx.beginPath();
-        for (let s = 0; s <= SEGMENTS; s++) {
-          const sample = wave[Math.floor(((s + offset) % SEGMENTS) * step)] ?? 128;
+        for (let s = 0; s <= segments; s++) {
+          const sample = wave[Math.floor(((s + offset) % segments) * step)] ?? 128;
           const v = (sample - 128) * norm;
-          const x = margin + (s / SEGMENTS) * gw;
-          const y = y0 + v * amp;
+          const x = margin + (s / segments) * gw;
+          const y = y0 + v * amp + (active && zig ? (s % 2 ? zig : -zig) * Math.random() : 0);
           if (s === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }

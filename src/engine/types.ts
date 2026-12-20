@@ -10,6 +10,12 @@ export interface Features {
   beat: boolean;
   /** Sube a 1 en cada golpe y decae suave hacia 0. */
   beatPulse: number;
+  /** Carácter: 0 = tono limpio, 1 = ruido o mezcla densa (planitud espectral). */
+  noisiness: number;
+  /** Carácter: 0 = oscuro/grave, 1 = brillante/agudo (centroide espectral). */
+  brightness: number;
+  /** Carácter: 0 = tramo relajado, 1 = a fondo. Lento (~4 s); suma densidad MIDI. */
+  intensity: number;
   /** Espectro en bytes (0..255), frequencyBinCount valores. */
   spectrum: Uint8Array<ArrayBuffer>;
   /** Forma de onda en bytes (128 = silencio). */
@@ -53,4 +59,10 @@ export interface Params {
   blackout: boolean;
   hud: boolean;
   testSignal: boolean;
+  /** Variante densa de la señal de prueba (ruido continuo encima del ritmo). */
+  testDense: boolean;
+  /** Las notas MIDI cambian el color de acento. */
+  noteColor: boolean;
+  /** Los ataques MIDI disparan golpes. */
+  noteBeats: boolean;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bandEnergy, AutoGain, BeatDetector, decayPulse } from './features';
+import { bandEnergy, AutoGain, BeatDetector, decayPulse, spectralFlatness, spectralCentroid, SlowFollower } from './features';
 
 const SR = 48000;
 const FFT = 1024; // 512 bins, ~46.9 Hz por bin
@@ -109,5 +109,37 @@ describe('decayPulse', () => {
     expect(p).toBeLessThan(1);
     expect(p).toBeGreaterThan(0);
     expect(decayPulse(1, 1, 8)).toBeLessThan(0.001);
+  });
+});
+
+describe('carácter del sonido', () => {
+  // Espectro en bytes como el de getByteFrequencyData (escala dB de -100 a -30).
+  const flat = spectrumWith(() => 180);
+  const peak = spectrumWith((hz) => (hz > 400 && hz < 500 ? 250 : 0));
+  const silence = spectrumWith(() => 0);
+
+  it('spectralFlatness: espectro plano ≈ 1, un solo pico ≈ 0, silencio = 0', () => {
+    expect(spectralFlatness(flat, SR, FFT, 150, 10000)).toBeGreaterThan(0.95);
+    expect(spectralFlatness(peak, SR, FFT, 150, 10000)).toBeLessThan(0.05);
+    expect(spectralFlatness(silence, SR, FFT, 150, 10000)).toBe(0);
+  });
+
+  it('spectralCentroid: graves → bajo, agudos → alto, silencio = 0', () => {
+    const low = spectrumWith((hz) => (hz < 200 ? 220 : 0));
+    const high = spectrumWith((hz) => (hz > 5000 && hz < 8000 ? 220 : 0));
+    expect(spectralCentroid(low, SR, FFT)).toBeLessThan(0.25);
+    expect(spectralCentroid(high, SR, FFT)).toBeGreaterThan(0.8);
+    expect(spectralCentroid(silence, SR, FFT)).toBe(0);
+  });
+
+  it('SlowFollower sube y baja despacio', () => {
+    const s = new SlowFollower(4);
+    for (let i = 0; i < 60; i++) s.update(1, 1 / 60);
+    expect(s.value).toBeGreaterThan(0.15);
+    expect(s.value).toBeLessThan(0.35);
+    for (let i = 0; i < 60 * 11; i++) s.update(1, 1 / 60);
+    expect(s.value).toBeGreaterThan(0.9);
+    for (let i = 0; i < 60; i++) s.update(0, 1 / 60);
+    expect(s.value).toBeGreaterThan(0.6);
   });
 });
